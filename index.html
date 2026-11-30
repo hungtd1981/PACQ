@@ -116,6 +116,7 @@
     button.btn-secondary:hover { background: #e2e8f0; }
     button.btn-danger { color: #b91c1c; border-color: #fecaca; background: #fff5f5; }
     button.btn-sm { padding: 5px 10px; font-size: 0.85rem; }
+    button.btn-xs { padding: 3px 8px; font-size: 0.78rem; }
 
     .badge {
       display: inline-block;
@@ -199,6 +200,21 @@
     .hop-item:last-child { margin-bottom: 0; }
     .hop-cable { color: var(--primary); font-size: 0.82rem; margin-top: 2px; }
     .hop-item.hop-impacted .hop-cable { color: #b91c1c; font-weight: 600; }
+    .cable-tag {
+      display: inline-block;
+      background: #e0f2fe;
+      color: #075985;
+      border-radius: 6px;
+      padding: 1px 7px;
+      font-size: 0.8rem;
+      margin: 2px 4px 2px 0;
+    }
+    .hop-item.hop-impacted .cable-tag.cable-tag-hit {
+      background: #fee2e2;
+      color: #991b1b;
+      border: 1px solid #fca5a5;
+      font-weight: 700;
+    }
     .hop-note { color: var(--muted); font-size: 0.82rem; font-style: italic; margin-top: 2px; }
 
     .history-panel {
@@ -235,7 +251,7 @@
     .modal {
       background: #fff;
       border-radius: 12px;
-      max-width: 980px;
+      max-width: 1040px;
       width: 100%;
       padding: 22px;
       box-shadow: 0 20px 40px rgba(0,0,0,0.2);
@@ -248,12 +264,44 @@
       margin-bottom: 14px;
     }
     label { display: block; font-size: 0.85rem; font-weight: 600; margin-bottom: 4px; }
+    .hop-editor-card {
+      border: 1px solid #e2e8f0;
+      background: #ffffff;
+      border-radius: 8px;
+      padding: 10px;
+      margin-bottom: 10px;
+    }
     .hop-editor-row {
       display: grid;
-      grid-template-columns: 1fr 1fr 1fr 1fr auto;
+      grid-template-columns: 1fr 1fr 1fr auto;
       gap: 8px;
-      margin-bottom: 8px;
       align-items: center;
+    }
+    .cables-editor-box {
+      margin-top: 8px;
+      padding-top: 8px;
+      border-top: 1px dashed #e2e8f0;
+    }
+    .cables-editor-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+      margin-bottom: 6px;
+      font-size: 0.82rem;
+      font-weight: 600;
+      color: var(--muted);
+    }
+    .cable-input-row {
+      display: flex;
+      gap: 6px;
+      align-items: center;
+      margin-bottom: 6px;
+    }
+    .cable-input-row input {
+      flex: 1;
+      padding: 6px 10px;
+      font-size: 0.86rem;
     }
     @media (max-width: 850px) {
       .hop-editor-row { grid-template-columns: 1fr; }
@@ -499,6 +547,29 @@
         .replace(/"/g, "&quot;");
     }
 
+    function normalizeHopCables(hop) {
+      if (!hop || typeof hop !== "object") return [];
+      if (Array.isArray(hop.cables)) {
+        return hop.cables.map(c => String(c ?? "").trim()).filter(Boolean);
+      }
+      if (hop.cable !== undefined && hop.cable !== null) {
+        const single = String(hop.cable).trim();
+        return single ? [single] : [];
+      }
+      return [];
+    }
+
+    function getHopCableInputs(hop) {
+      if (!hop || typeof hop !== "object") return [""];
+      if (Array.isArray(hop.cables)) {
+        return hop.cables.length ? hop.cables.map(c => String(c ?? "")) : [""];
+      }
+      if (hop.cable !== undefined && hop.cable !== null && String(hop.cable).trim() !== "") {
+        return [String(hop.cable)];
+      }
+      return [""];
+    }
+
     function getUserRole() {
       if (!currentUser) return "operator";
       const email = String(currentUser.email || "").trim().toLowerCase();
@@ -547,7 +618,9 @@
     function isLinkAffectedByCable(item, selectedCable) {
       if (!selectedCable || selectedCable === "ALL") return true;
       const target = selectedCable.trim().toLowerCase();
-      return getActiveHops(item).some(h => String((h && h.cable) || "").trim().toLowerCase() === target);
+      return getActiveHops(item).some(h =>
+        normalizeHopCables(h).some(c => c.toLowerCase() === target)
+      );
     }
 
     function normalizeDocRecord(docId, rawData) {
@@ -559,10 +632,12 @@
         const list = (src.routes && Array.isArray(src.routes[k])) ? src.routes[k] : [];
         routes[k] = list.map(h => {
           const hop = (h && typeof h === "object") ? h : {};
+          const cables = normalizeHopCables(hop);
           return {
             station: String(hop.station ?? "").trim(),
             odf: String(hop.odf ?? "").trim(),
-            cable: String(hop.cable ?? "").trim(),
+            cables,
+            cable: cables[0] || "",
             note: String(hop.note ?? "").trim()
           };
         });
@@ -621,10 +696,10 @@
 
       linksCache.forEach(item => {
         getActiveHops(item).forEach(h => {
-          const c = String((h && h.cable) || "").trim();
-          if (!c) return;
-          const key = c.toLowerCase();
-          if (!cableMap.has(key)) cableMap.set(key, c);
+          normalizeHopCables(h).forEach(c => {
+            const key = c.toLowerCase();
+            if (!cableMap.has(key)) cableMap.set(key, c);
+          });
         });
       });
 
@@ -786,7 +861,9 @@
       const filtered = linksCache.filter(item => {
         const sysVal = getLinkSystem(item);
         const activeHops = getActiveHops(item);
-        const matchCableText = activeHops.some(h => String((h && h.cable) || "").toLowerCase().includes(q));
+        const matchCableText = activeHops.some(h =>
+          normalizeHopCables(h).some(c => c.toLowerCase().includes(q))
+        );
         const matchText =
           !q ||
           String(item.linkName || "").toLowerCase().includes(q) ||
@@ -860,13 +937,22 @@
                       ${isAct ? `<span class="badge badge-${rKey}">Đang chạy</span>` : ""}
                     </div>
                     ${hops.length ? hops.map((h, idx) => {
+                      const hopCables = normalizeHopCables(h);
                       const isImpactedHop = isAct && hasCableFilter &&
-                        String(h.cable || "").trim().toLowerCase() === cableTargetLower;
+                        hopCables.some(c => c.toLowerCase() === cableTargetLower);
                       return `
                         <div class="hop-item ${isImpactedHop ? "hop-impacted" : ""}">
                           <div><strong>Trạm ${idx + 1}:</strong> ${escapeHtml(h.station)}</div>
                           <div><strong>Vị trí ODF:</strong> ${escapeHtml(h.odf)}</div>
-                          ${h.cable ? `<div class="hop-cable">↳ Tuyến cáp: ${escapeHtml(h.cable)}</div>` : ""}
+                          ${hopCables.length ? `
+                            <div class="hop-cable">
+                              ↳ Tuyến cáp (${hopCables.length}):
+                              ${hopCables.map(c => {
+                                const isHit = isAct && hasCableFilter && c.toLowerCase() === cableTargetLower;
+                                return `<span class="cable-tag ${isHit ? "cable-tag-hit" : ""}">${escapeHtml(c)}</span>`;
+                              }).join("")}
+                            </div>
+                          ` : ""}
                           ${h.note ? `<div class="hop-note">Ghi chú: ${escapeHtml(h.note)}</div>` : ""}
                         </div>
                       `;
@@ -925,7 +1011,7 @@
     function exportToJson() {
       const payload = {
         exportedAt: new Date().toISOString(),
-        version: "2.4-firestore-rbac-cable-export",
+        version: "2.6-firestore-multi-cable-fix",
         totalLinks: linksCache.length,
         links: linksCache
       };
@@ -963,14 +1049,24 @@
             ].map(csvEscape).join(","));
           } else {
             hops.forEach((h, idx) => {
-              const isImpacted = focusLower && rKey === activeKey &&
-                String(h.cable || "").trim().toLowerCase() === focusLower;
-              rows.push([
-                link.linkName, link.direction, sysVal, activeKey, link.note || "",
-                rKey, idx + 1, h.station || "", h.odf || "", h.cable || "",
-                isImpacted ? "CO" : "", h.note || "",
-                link.updatedBy || "", link.updatedAt || ""
-              ].map(csvEscape).join(","));
+              const hopCables = normalizeHopCables(h);
+              if (!hopCables.length) {
+                rows.push([
+                  link.linkName, link.direction, sysVal, activeKey, link.note || "",
+                  rKey, idx + 1, h.station || "", h.odf || "", "",
+                  "", h.note || "", link.updatedBy || "", link.updatedAt || ""
+                ].map(csvEscape).join(","));
+              } else {
+                hopCables.forEach(c => {
+                  const isImpacted = focusLower && rKey === activeKey && c.toLowerCase() === focusLower;
+                  rows.push([
+                    link.linkName, link.direction, sysVal, activeKey, link.note || "",
+                    rKey, idx + 1, h.station || "", h.odf || "", c,
+                    isImpacted ? "CO" : "", h.note || "",
+                    link.updatedBy || "", link.updatedAt || ""
+                  ].map(csvEscape).join(","));
+                });
+              }
             });
           }
         });
@@ -1033,12 +1129,16 @@
           const routes = { MAIN: [], DP1: [], DP2: [] };
           ["MAIN", "DP1", "DP2"].forEach(k => {
             const arr = (item.routes && Array.isArray(item.routes[k])) ? item.routes[k] : [];
-            routes[k] = arr.map(h => ({
-              station: String(h.station || "").trim(),
-              odf: String(h.odf || "").trim(),
-              cable: String(h.cable || "").trim(),
-              note: String(h.note || "").trim()
-            }));
+            routes[k] = arr.map(h => {
+              const cables = normalizeHopCables(h);
+              return {
+                station: String(h.station || "").trim(),
+                odf: String(h.odf || "").trim(),
+                cables,
+                cable: cables[0] || "",
+                note: String(h.note || "").trim()
+              };
+            });
           });
           return {
             id: String(item.id || `lnk-${Date.now()}-${index}`),
@@ -1103,13 +1203,34 @@
 
         const entry = mapByLinkName.get(linkName);
         const routeType = (r[idx("Loai_Phuong_An")] || "").trim().toUpperCase();
+        const hopIndex = Math.max(0, (parseInt(r[idx("Thu_Tu_Tram")], 10) || 1) - 1);
         const station = (r[idx("Ten_Tram")] || "").trim();
         const odf = (r[idx("Vi_Tri_ODF")] || "").trim();
         const cable = (r[idx("Tuyen_Cap")] || "").trim();
         const hopNote = (r[idx("Ghi_Chu_Tram")] || "").trim();
 
         if (["MAIN", "DP1", "DP2"].includes(routeType) && (station || odf || cable || hopNote)) {
-          entry.routes[routeType].push({ station, odf, cable, note: hopNote });
+          const arr = entry.routes[routeType];
+          let targetHop = arr.find(h =>
+            h.station === station && h.odf === odf && h.note === hopNote
+          ) || arr[hopIndex];
+
+          if (!targetHop) {
+            targetHop = { station, odf, cables: [], cable: "", note: hopNote };
+            arr.push(targetHop);
+          } else {
+            if (!targetHop.station && station) targetHop.station = station;
+            if (!targetHop.odf && odf) targetHop.odf = odf;
+            if (!targetHop.note && hopNote) targetHop.note = hopNote;
+          }
+
+          if (cable) {
+            if (!Array.isArray(targetHop.cables)) targetHop.cables = [];
+            if (!targetHop.cables.some(existingC => existingC.toLowerCase() === cable.toLowerCase())) {
+              targetHop.cables.push(cable);
+            }
+            targetHop.cable = targetHop.cables[0] || "";
+          }
         }
       }
       return Array.from(mapByLinkName.values());
@@ -1248,40 +1369,120 @@
       container.innerHTML = ["MAIN", "DP1", "DP2"].map(rKey => {
         const hops = draftRoutes[rKey] || [];
         return `
-          <div class="card" style="padding:14px; margin-bottom:12px; background:#fafbfc;">
+          <div class="card" data-route-key="${rKey}" style="padding:14px; margin-bottom:12px; background:#fafbfc;">
             <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:10px;">
-              <strong>${ROUTE_LABELS[rKey]} (Danh sách trạm, ODF, Tuyến cáp & Ghi chú)</strong>
+              <strong>${ROUTE_LABELS[rKey]} (Danh sách trạm, ODF, Các tuyến cáp & Ghi chú)</strong>
               <button type="button" class="btn-sm" onclick="addHop('${rKey}')">+ Thêm trạm</button>
             </div>
-            ${hops.map((h, idx) => `
-              <div class="hop-editor-row">
-                <input type="text" placeholder="Tên trạm ${idx + 1}" value="${escapeHtml(h.station)}"
-                  onchange="updateHop('${rKey}', ${idx}, 'station', this.value)" required />
-                <input type="text" placeholder="Vị trí ODF tại trạm" value="${escapeHtml(h.odf)}"
-                  onchange="updateHop('${rKey}', ${idx}, 'odf', this.value)" required />
-                <input type="text" placeholder="Tuyến cáp (nối tiếp / chặng)" value="${escapeHtml(h.cable)}"
-                  onchange="updateHop('${rKey}', ${idx}, 'cable', this.value)" />
-                <input type="text" placeholder="Ghi chú trạm / ODF" value="${escapeHtml(h.note || "")}"
-                  onchange="updateHop('${rKey}', ${idx}, 'note', this.value)" />
-                <button type="button" class="btn-sm btn-danger" onclick="removeHop('${rKey}', ${idx})">Xóa</button>
-              </div>
-            `).join("")}
+            ${hops.map((h, idx) => {
+              const cableInputs = getHopCableInputs(h);
+              return `
+                <div class="hop-editor-card">
+                  <div class="hop-editor-row">
+                    <input type="text" placeholder="Tên trạm ${idx + 1}" value="${escapeHtml(h.station)}"
+                      oninput="updateHop('${rKey}', ${idx}, 'station', this.value)" required />
+                    <input type="text" placeholder="Vị trí ODF tại trạm" value="${escapeHtml(h.odf)}"
+                      oninput="updateHop('${rKey}', ${idx}, 'odf', this.value)" required />
+                    <input type="text" placeholder="Ghi chú trạm / ODF" value="${escapeHtml(h.note || "")}"
+                      oninput="updateHop('${rKey}', ${idx}, 'note', this.value)" />
+                    <button type="button" class="btn-sm btn-danger" onclick="removeHop('${rKey}', ${idx})">Xóa trạm</button>
+                  </div>
+                  <div class="cables-editor-box">
+                    <div class="cables-editor-head">
+                      <span>Danh sách tuyến cáp đi qua chặng/trạm này (${cableInputs.filter(c => String(c).trim()).length} tuyến)</span>
+                      <button type="button" class="btn-xs btn-secondary" onclick="addHopCable('${rKey}', ${idx})">+ Thêm tuyến cáp</button>
+                    </div>
+                    ${cableInputs.map((cVal, cIdx) => `
+                      <div class="cable-input-row">
+                        <input type="text" placeholder="Tuyến cáp ${cIdx + 1} (vd: Cáp trục QL6...)" value="${escapeHtml(cVal)}"
+                          oninput="updateHopCable('${rKey}', ${idx}, ${cIdx}, this.value)" />
+                        <button type="button" class="btn-xs btn-danger" onclick="removeHopCable('${rKey}', ${idx}, ${cIdx})"
+                          title="Xóa tuyến cáp này">Xóa</button>
+                      </div>
+                    `).join("")}
+                  </div>
+                </div>
+              `;
+            }).join("")}
           </div>
         `;
       }).join("");
     }
 
+    function syncHopEditorValuesFromDOM() {
+      const container = document.getElementById("routeEditors");
+      if (!container) return;
+      ["MAIN", "DP1", "DP2"].forEach(rKey => {
+        const routeCard = container.querySelector(`[data-route-key="${rKey}"]`);
+        if (!routeCard) return;
+        const hopCards = Array.from(routeCard.querySelectorAll(".hop-editor-card"));
+        draftRoutes[rKey] = hopCards.map(card => {
+          const topInputs = card.querySelectorAll(".hop-editor-row input");
+          const rawCableInputs = Array.from(card.querySelectorAll(".cable-input-row input"))
+            .map(inp => String(inp.value ?? ""));
+          const cleanCables = rawCableInputs.map(c => c.trim()).filter(Boolean);
+          return {
+            station: String((topInputs[0] && topInputs[0].value) ?? ""),
+            odf: String((topInputs[1] && topInputs[1].value) ?? ""),
+            note: String((topInputs[2] && topInputs[2].value) ?? ""),
+            cables: rawCableInputs.length ? rawCableInputs : [""],
+            cable: cleanCables[0] || ""
+          };
+        });
+      });
+    }
+
     window.addHop = function(rKey) {
-      draftRoutes[rKey].push({ station: "", odf: "", cable: "", note: "" });
+      syncHopEditorValuesFromDOM();
+      draftRoutes[rKey].push({ station: "", odf: "", cables: [""], cable: "", note: "" });
       renderRouteEditors();
     };
 
     window.updateHop = function(rKey, idx, field, val) {
+      if (!draftRoutes[rKey][idx]) return;
       draftRoutes[rKey][idx][field] = val;
     };
 
     window.removeHop = function(rKey, idx) {
+      syncHopEditorValuesFromDOM();
       draftRoutes[rKey].splice(idx, 1);
+      renderRouteEditors();
+    };
+
+    window.addHopCable = function(rKey, hopIdx) {
+      syncHopEditorValuesFromDOM();
+      const hop = draftRoutes[rKey][hopIdx];
+      if (!hop) return;
+      const list = getHopCableInputs(hop);
+      list.push("");
+      hop.cables = list;
+      hop.cable = list.map(s => String(s).trim()).filter(Boolean)[0] || "";
+      renderRouteEditors();
+    };
+
+    window.updateHopCable = function(rKey, hopIdx, cableIdx, val) {
+      const hop = draftRoutes[rKey][hopIdx];
+      if (!hop) return;
+      const list = getHopCableInputs(hop);
+      list[cableIdx] = val;
+      hop.cables = list;
+      const cleanList = list.map(s => String(s).trim()).filter(Boolean);
+      hop.cable = cleanList[0] || "";
+    };
+
+    window.removeHopCable = function(rKey, hopIdx, cableIdx) {
+      syncHopEditorValuesFromDOM();
+      const hop = draftRoutes[rKey][hopIdx];
+      if (!hop) return;
+      const list = getHopCableInputs(hop);
+      if (list.length <= 1) {
+        list[0] = "";
+      } else {
+        list.splice(cableIdx, 1);
+      }
+      hop.cables = list;
+      const cleanList = list.map(s => String(s).trim()).filter(Boolean);
+      hop.cable = cleanList[0] || "";
       renderRouteEditors();
     };
 
@@ -1295,9 +1496,9 @@
       document.getElementById("linkNote").value = "";
       document.getElementById("changeReason").value = "Khởi tạo link mới";
       draftRoutes = {
-        MAIN: [{ station: "", odf: "", cable: "", note: "" }],
-        DP1: [{ station: "", odf: "", cable: "", note: "" }],
-        DP2: [{ station: "", odf: "", cable: "", note: "" }]
+        MAIN: [{ station: "", odf: "", cables: [""], cable: "", note: "" }],
+        DP1: [{ station: "", odf: "", cables: [""], cable: "", note: "" }],
+        DP2: [{ station: "", odf: "", cables: [""], cable: "", note: "" }]
       };
       renderRouteEditors();
       document.getElementById("linkModal").classList.add("open");
@@ -1314,7 +1515,14 @@
       document.getElementById("activeRoute").value = link.activeRoute || "MAIN";
       document.getElementById("linkNote").value = link.note || "";
       document.getElementById("changeReason").value = "";
-      draftRoutes = JSON.parse(JSON.stringify(link.routes || { MAIN: [], DP1: [], DP2: [] }));
+      const cloned = JSON.parse(JSON.stringify(link.routes || { MAIN: [], DP1: [], DP2: [] }));
+      ["MAIN", "DP1", "DP2"].forEach(k => {
+        cloned[k] = (cloned[k] || []).map(h => {
+          const cables = getHopCableInputs(h);
+          return { ...h, cables, cable: cables.map(s => String(s).trim()).filter(Boolean)[0] || "" };
+        });
+      });
+      draftRoutes = cloned;
       renderRouteEditors();
       document.getElementById("linkModal").classList.add("open");
     };
@@ -1343,6 +1551,7 @@
 
     document.getElementById("linkForm").onsubmit = async (e) => {
       e.preventDefault();
+      syncHopEditorValuesFromDOM();
       const actor = getActorName();
       const nowStr = new Date().toLocaleString("vi-VN");
       const editId = document.getElementById("editLinkId").value;
@@ -1380,6 +1589,20 @@
         });
       }
 
+      const cleanedRoutes = { MAIN: [], DP1: [], DP2: [] };
+      ["MAIN", "DP1", "DP2"].forEach(k => {
+        cleanedRoutes[k] = (draftRoutes[k] || []).map(h => {
+          const cables = normalizeHopCables(h);
+          return {
+            station: String(h.station ?? "").trim(),
+            odf: String(h.odf ?? "").trim(),
+            cables,
+            cable: cables[0] || "",
+            note: String(h.note ?? "").trim()
+          };
+        });
+      });
+
       const targetId = editId || ("lnk-" + Date.now());
       const payload = {
         id: targetId,
@@ -1390,7 +1613,7 @@
         note: document.getElementById("linkNote").value.trim(),
         updatedBy: actor,
         updatedAt: nowStr,
-        routes: draftRoutes,
+        routes: cleanedRoutes,
         switchHistory: history
       };
 
