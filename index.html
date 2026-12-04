@@ -1018,7 +1018,7 @@
     function exportToJson() {
       const payload = {
         exportedAt: new Date().toISOString(),
-        version: "2.7-firestore-dp3",
+        version: "2.8-firestore-dp3-impacted-csv",
         totalLinks: linksCache.length,
         links: linksCache
       };
@@ -1033,26 +1033,24 @@
       return s;
     }
 
-    function buildCsvFromLinks(sourceLinks, onlyActiveRoute = false, focusCable = "") {
+    function buildCsvFromLinks(sourceLinks) {
       const headers = [
         "Ten_Link", "Huong_Truyen", "He_Thong", "Phuong_An_Dang_Chay", "Ghi_Chu_Link",
         "Loai_Phuong_An", "Thu_Tu_Tram", "Ten_Tram", "Vi_Tri_ODF", "Tuyen_Cap",
-        "Anh_Huong_Tuyen_Loc", "Ghi_Chu_Tram", "Nguoi_Cap_Nhat", "Thoi_Gian_Cap_Nhat"
+        "Ghi_Chu_Tram", "Nguoi_Cap_Nhat", "Thoi_Gian_Cap_Nhat"
       ];
       const rows = [headers.join(",")];
-      const focusLower = String(focusCable || "").trim().toLowerCase();
 
       sourceLinks.forEach(link => {
         const sysVal = getLinkSystem(link);
         const activeKey = getActiveRouteKey(link);
-        const routeKeys = onlyActiveRoute ? [activeKey] : ROUTE_KEYS;
 
-        routeKeys.forEach(rKey => {
+        ROUTE_KEYS.forEach(rKey => {
           const hops = (link.routes && link.routes[rKey]) || [];
           if (!hops.length) {
             rows.push([
               link.linkName, link.direction, sysVal, activeKey, link.note || "",
-              rKey, "", "", "", "", "", "", link.updatedBy || "", link.updatedAt || ""
+              rKey, "", "", "", "", "", link.updatedBy || "", link.updatedAt || ""
             ].map(csvEscape).join(","));
           } else {
             hops.forEach((h, idx) => {
@@ -1061,16 +1059,14 @@
                 rows.push([
                   link.linkName, link.direction, sysVal, activeKey, link.note || "",
                   rKey, idx + 1, h.station || "", h.odf || "", "",
-                  "", h.note || "", link.updatedBy || "", link.updatedAt || ""
+                  h.note || "", link.updatedBy || "", link.updatedAt || ""
                 ].map(csvEscape).join(","));
               } else {
                 hopCables.forEach(c => {
-                  const isImpacted = focusLower && rKey === activeKey && c.toLowerCase() === focusLower;
                   rows.push([
                     link.linkName, link.direction, sysVal, activeKey, link.note || "",
                     rKey, idx + 1, h.station || "", h.odf || "", c,
-                    isImpacted ? "CO" : "", h.note || "",
-                    link.updatedBy || "", link.updatedAt || ""
+                    h.note || "", link.updatedBy || "", link.updatedAt || ""
                   ].map(csvEscape).join(","));
                 });
               }
@@ -1082,8 +1078,43 @@
       return "\uFEFF" + rows.join("\r\n");
     }
 
+    function buildImpactedCableCsv(sourceLinks, focusCable) {
+      const headers = ["Ten_Link", "Huong_Truyen", "He_Thong", "Phuong_An", "Tuyen_Cap"];
+      const rows = [headers.join(",")];
+      const focusLower = String(focusCable || "").trim().toLowerCase();
+
+      sourceLinks.forEach(link => {
+        const sysVal = getLinkSystem(link);
+        const activeKey = getActiveRouteKey(link);
+        const matchedCables = [];
+        const seenLower = new Set();
+
+        getActiveHops(link).forEach(h => {
+          normalizeHopCables(h).forEach(c => {
+            const cLower = c.toLowerCase();
+            if (focusLower && cLower === focusLower && !seenLower.has(cLower)) {
+              seenLower.add(cLower);
+              matchedCables.push(c);
+            }
+          });
+        });
+
+        matchedCables.forEach(c => {
+          rows.push([
+            link.linkName,
+            link.direction,
+            sysVal,
+            activeKey,
+            c
+          ].map(csvEscape).join(","));
+        });
+      });
+
+      return "\uFEFF" + rows.join("\r\n");
+    }
+
     function exportToCsv() {
-      const csvContent = buildCsvFromLinks(linksCache, false, "");
+      const csvContent = buildCsvFromLinks(linksCache);
       const blob = new Blob([csvContent], { type: "text/csv;charset=utf-8" });
       downloadBlob(blob, `danh_sach_links_${getTimestampTag()}.csv`);
       showToast(`Đã xuất ${linksCache.length} link ra file CSV.`);
@@ -1095,7 +1126,7 @@
         alert("Vui lòng chọn một tuyến cáp cụ thể trong bộ lọc tuyến cáp trước khi xuất.");
         return;
       }
-      const csvContent = buildCsvFromLinks(lastFilteredLinks, true, selectedCable);
+      const csvContent = buildImpactedCableCsv(lastFilteredLinks, selectedCable);
       const blob = new Blob([csvContent], { type: "text/csv;charset=utf-8" });
       const cableSlug = slugifyFilenamePart(selectedCable);
       downloadBlob(blob, `link_anh_huong_${cableSlug}_${getTimestampTag()}.csv`);
