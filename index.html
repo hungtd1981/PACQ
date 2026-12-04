@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Quản Lý Link Truyền Dẫn & Phương Án DP1 / DP2</title>
+  <title>Quản Lý Link Truyền Dẫn & Phương Án DP1 / DP2 / DP3</title>
   <style>
     :root {
       --bg: #f4f6f9;
@@ -19,6 +19,8 @@
       --dp1-fg: #92400e;
       --dp2-bg: #fee2e2;
       --dp2-fg: #991b1b;
+      --dp3-bg: #ede9fe;
+      --dp3-fg: #5b21b6;
     }
     * { box-sizing: border-box; }
     body {
@@ -128,6 +130,7 @@
     .badge-MAIN { background: var(--main-bg); color: var(--main-fg); }
     .badge-DP1 { background: var(--dp1-bg); color: var(--dp1-fg); }
     .badge-DP2 { background: var(--dp2-bg); color: var(--dp2-fg); }
+    .badge-DP3 { background: var(--dp3-bg); color: var(--dp3-fg); }
     .badge-impact {
       background: #fef2f2;
       color: #991b1b;
@@ -164,7 +167,7 @@
 
     .routes-grid {
       display: grid;
-      grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+      grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
       gap: 12px;
       margin-top: 10px;
     }
@@ -326,7 +329,7 @@
   <header>
     <div>
       <div style="display:flex; align-items:center; flex-wrap:wrap;">
-        <h1>Quản Lý Link Truyền Dẫn — Chạy Chính / DP1 / DP2</h1>
+        <h1>Quản Lý Link Truyền Dẫn — Chạy Chính / DP1 / DP2 / DP3</h1>
         <span class="sync-pill" id="syncStatus">Đang kết nối...</span>
       </div>
       <div style="font-size: 0.82rem; opacity: 0.9;">Đồng bộ trực tuyến qua Cloud Firestore • Đa trạm & ODF • Lịch sử & Backup JSON/CSV</div>
@@ -368,6 +371,7 @@
         <option value="MAIN">Đang chạy Chính</option>
         <option value="DP1">Đang chạy DP1</option>
         <option value="DP2">Đang chạy DP2</option>
+        <option value="DP3">Đang chạy DP3</option>
       </select>
       <select id="filterCable" title="Lọc các link đang hoạt động (ảnh hưởng) trên tuyến cáp">
         <option value="ALL">Tất cả tuyến cáp (không lọc ảnh hưởng)</option>
@@ -420,6 +424,7 @@
               <option value="MAIN">Chạy chính</option>
               <option value="DP1">Phương án DP1</option>
               <option value="DP2">Phương án DP2</option>
+              <option value="DP3">Phương án DP3</option>
             </select>
           </div>
         </div>
@@ -505,10 +510,12 @@
     };
 
     const COLLECTION_NAME = "transmission_links";
+    const ROUTE_KEYS = ["MAIN", "DP1", "DP2", "DP3"];
     const ROUTE_LABELS = {
       MAIN: "Chạy chính",
       DP1: "Phương án DP1",
-      DP2: "Phương án DP2"
+      DP2: "Phương án DP2",
+      DP3: "Phương án DP3"
     };
     const ADMIN_EMAILS = [
       "hungtd1981@gmail.com"
@@ -522,7 +529,7 @@
     let currentUser = null;
     let linksCache = [];
     let lastFilteredLinks = [];
-    let draftRoutes = { MAIN: [], DP1: [], DP2: [] };
+    let draftRoutes = { MAIN: [], DP1: [], DP2: [], DP3: [] };
     let expandedHistoryIds = new Set();
 
     function showToast(msg) {
@@ -606,7 +613,7 @@
     }
 
     function getActiveRouteKey(item) {
-      return ["MAIN", "DP1", "DP2"].includes(item && item.activeRoute) ? item.activeRoute : "MAIN";
+      return ROUTE_KEYS.includes(item && item.activeRoute) ? item.activeRoute : "MAIN";
     }
 
     function getActiveHops(item) {
@@ -625,10 +632,10 @@
 
     function normalizeDocRecord(docId, rawData) {
       const src = (rawData && typeof rawData === "object") ? rawData : {};
-      const validActive = ["MAIN", "DP1", "DP2"].includes(src.activeRoute) ? src.activeRoute : "MAIN";
-      const routes = { MAIN: [], DP1: [], DP2: [] };
+      const validActive = ROUTE_KEYS.includes(src.activeRoute) ? src.activeRoute : "MAIN";
+      const routes = { MAIN: [], DP1: [], DP2: [], DP3: [] };
 
-      ["MAIN", "DP1", "DP2"].forEach(k => {
+      ROUTE_KEYS.forEach(k => {
         const list = (src.routes && Array.isArray(src.routes[k])) ? src.routes[k] : [];
         routes[k] = list.map(h => {
           const hop = (h && typeof h === "object") ? h : {};
@@ -895,7 +902,6 @@
         : "";
 
       listEl.innerHTML = summaryBanner + filtered.map(link => {
-        const routeOrder = ["MAIN", "DP1", "DP2"];
         const history = link.switchHistory || [];
         const isHistOpen = expandedHistoryIds.has(link.id);
         const activeKey = getActiveRouteKey(link);
@@ -920,6 +926,7 @@
                   <option value="MAIN" ${activeKey === "MAIN" ? "selected" : ""}>Chuyển sang: Chạy chính</option>
                   <option value="DP1" ${activeKey === "DP1" ? "selected" : ""}>Chuyển sang: DP1</option>
                   <option value="DP2" ${activeKey === "DP2" ? "selected" : ""}>Chuyển sang: DP2</option>
+                  <option value="DP3" ${activeKey === "DP3" ? "selected" : ""}>Chuyển sang: DP3</option>
                 </select>
                 <button type="button" class="btn-sm" onclick="openEditModal('${link.id}')">Sửa</button>
                 ${admin ? `<button type="button" class="btn-sm btn-danger" onclick="deleteLink('${link.id}')">Xóa</button>` : ""}
@@ -927,7 +934,7 @@
             </div>
 
             <div class="routes-grid">
-              ${routeOrder.map(rKey => {
+              ${ROUTE_KEYS.map(rKey => {
                 const hops = (link.routes && link.routes[rKey]) || [];
                 const isAct = activeKey === rKey;
                 return `
@@ -1011,7 +1018,7 @@
     function exportToJson() {
       const payload = {
         exportedAt: new Date().toISOString(),
-        version: "2.6-firestore-multi-cable-fix",
+        version: "2.7-firestore-dp3",
         totalLinks: linksCache.length,
         links: linksCache
       };
@@ -1038,7 +1045,7 @@
       sourceLinks.forEach(link => {
         const sysVal = getLinkSystem(link);
         const activeKey = getActiveRouteKey(link);
-        const routeKeys = onlyActiveRoute ? [activeKey] : ["MAIN", "DP1", "DP2"];
+        const routeKeys = onlyActiveRoute ? [activeKey] : ROUTE_KEYS;
 
         routeKeys.forEach(rKey => {
           const hops = (link.routes && link.routes[rKey]) || [];
@@ -1125,9 +1132,9 @@
       return rawList
         .filter(item => item && String(item.linkName || "").trim())
         .map((item, index) => {
-          const validActive = ["MAIN", "DP1", "DP2"].includes(item.activeRoute) ? item.activeRoute : "MAIN";
-          const routes = { MAIN: [], DP1: [], DP2: [] };
-          ["MAIN", "DP1", "DP2"].forEach(k => {
+          const validActive = ROUTE_KEYS.includes(item.activeRoute) ? item.activeRoute : "MAIN";
+          const routes = { MAIN: [], DP1: [], DP2: [], DP3: [] };
+          ROUTE_KEYS.forEach(k => {
             const arr = (item.routes && Array.isArray(item.routes[k])) ? item.routes[k] : [];
             routes[k] = arr.map(h => {
               const cables = normalizeHopCables(h);
@@ -1178,7 +1185,7 @@
 
         if (!mapByLinkName.has(linkName)) {
           const rawActive = (r[idx("Phuong_An_Dang_Chay")] || "MAIN").trim().toUpperCase();
-          const activeRoute = ["MAIN", "DP1", "DP2"].includes(rawActive) ? rawActive : "MAIN";
+          const activeRoute = ROUTE_KEYS.includes(rawActive) ? rawActive : "MAIN";
           const sysCol = idx("He_Thong");
           mapByLinkName.set(linkName, {
             id: `lnk-${Date.now()}-${mapByLinkName.size}`,
@@ -1189,7 +1196,7 @@
             note: (r[idx("Ghi_Chu_Link")] || "").trim(),
             updatedBy: (r[idx("Nguoi_Cap_Nhat")] || actor).trim(),
             updatedAt: (r[idx("Thoi_Gian_Cap_Nhat")] || nowStr).trim(),
-            routes: { MAIN: [], DP1: [], DP2: [] },
+            routes: { MAIN: [], DP1: [], DP2: [], DP3: [] },
             switchHistory: [{
               time: nowStr,
               user: actor,
@@ -1209,7 +1216,7 @@
         const cable = (r[idx("Tuyen_Cap")] || "").trim();
         const hopNote = (r[idx("Ghi_Chu_Tram")] || "").trim();
 
-        if (["MAIN", "DP1", "DP2"].includes(routeType) && (station || odf || cable || hopNote)) {
+        if (ROUTE_KEYS.includes(routeType) && (station || odf || cable || hopNote)) {
           const arr = entry.routes[routeType];
           let targetHop = arr.find(h =>
             h.station === station && h.odf === odf && h.note === hopNote
@@ -1366,7 +1373,7 @@
 
     function renderRouteEditors() {
       const container = document.getElementById("routeEditors");
-      container.innerHTML = ["MAIN", "DP1", "DP2"].map(rKey => {
+      container.innerHTML = ROUTE_KEYS.map(rKey => {
         const hops = draftRoutes[rKey] || [];
         return `
           <div class="card" data-route-key="${rKey}" style="padding:14px; margin-bottom:12px; background:#fafbfc;">
@@ -1412,7 +1419,7 @@
     function syncHopEditorValuesFromDOM() {
       const container = document.getElementById("routeEditors");
       if (!container) return;
-      ["MAIN", "DP1", "DP2"].forEach(rKey => {
+      ROUTE_KEYS.forEach(rKey => {
         const routeCard = container.querySelector(`[data-route-key="${rKey}"]`);
         if (!routeCard) return;
         const hopCards = Array.from(routeCard.querySelectorAll(".hop-editor-card"));
@@ -1498,7 +1505,8 @@
       draftRoutes = {
         MAIN: [{ station: "", odf: "", cables: [""], cable: "", note: "" }],
         DP1: [{ station: "", odf: "", cables: [""], cable: "", note: "" }],
-        DP2: [{ station: "", odf: "", cables: [""], cable: "", note: "" }]
+        DP2: [{ station: "", odf: "", cables: [""], cable: "", note: "" }],
+        DP3: [{ station: "", odf: "", cables: [""], cable: "", note: "" }]
       };
       renderRouteEditors();
       document.getElementById("linkModal").classList.add("open");
@@ -1515,8 +1523,8 @@
       document.getElementById("activeRoute").value = link.activeRoute || "MAIN";
       document.getElementById("linkNote").value = link.note || "";
       document.getElementById("changeReason").value = "";
-      const cloned = JSON.parse(JSON.stringify(link.routes || { MAIN: [], DP1: [], DP2: [] }));
-      ["MAIN", "DP1", "DP2"].forEach(k => {
+      const cloned = JSON.parse(JSON.stringify(link.routes || { MAIN: [], DP1: [], DP2: [], DP3: [] }));
+      ROUTE_KEYS.forEach(k => {
         cloned[k] = (cloned[k] || []).map(h => {
           const cables = getHopCableInputs(h);
           return { ...h, cables, cable: cables.map(s => String(s).trim()).filter(Boolean)[0] || "" };
@@ -1575,7 +1583,7 @@
           user: actor,
           fromRoute: existing.activeRoute,
           toRoute: newActiveRoute,
-          summary: `Chuyển từ ${ROUTE_LABELS[existing.activeRoute]} → ${ROUTE_LABELS[newRoute]}`,
+          summary: `Chuyển từ ${ROUTE_LABELS[existing.activeRoute]} → ${ROUTE_LABELS[newActiveRoute]}`,
           reason: reason || "Cập nhật phương án hoạt động"
         });
       } else if (reason) {
@@ -1589,8 +1597,8 @@
         });
       }
 
-      const cleanedRoutes = { MAIN: [], DP1: [], DP2: [] };
-      ["MAIN", "DP1", "DP2"].forEach(k => {
+      const cleanedRoutes = { MAIN: [], DP1: [], DP2: [], DP3: [] };
+      ROUTE_KEYS.forEach(k => {
         cleanedRoutes[k] = (draftRoutes[k] || []).map(h => {
           const cables = normalizeHopCables(h);
           return {
